@@ -1,25 +1,33 @@
 # inclusion-bench
+![results](examples/results.png)
+benchmark language models on vocabulary-constrained generation. models output structured json word arrays for precise validation.
 
-![results dashboard](examples/results.png)
+in the run pictured (1,027 trials), 23.7% of stories met every constraint. average vocabulary compliance was 90.8% and target inclusion 98.0%.
 
-can an llm write a story using only a language's most common words? mostly no.
-
-- **the test.** each model gets a top-n frequency word list plus a few target words, and has to write a story that uses only the list and includes every target. 12 languages.
-- **no fuzzy grading.** models answer as a json array of words, so checking compliance is a lookup, not a tokenizer argument.
-- **one key, many models.** everything goes through openrouter, runs in parallel, and ends in a plotly dashboard like the one above.
-
-in the run pictured (1,027 trials) 23.7% of stories met every constraint. average vocabulary compliance was 90.8%, target inclusion 98.0%.
-
-## quickstart
+## setup
 
 ```bash
+git clone https://github.com/pmazumder3927/inclusion-bench.git
+cd inclusion-bench
 pip install -r requirements.txt
+```
+
+set your openrouter api key:
+```bash
+echo "OPENROUTER_API_KEY=sk-or-..." > .env
+```
+
+## usage
+
+### interactive mode
+
+```bash
 python -m vocab_story_bench --interactive
 ```
 
-needs `OPENROUTER_API_KEY` in your environment or a `.env` file. interactive mode walks you through languages, vocabulary sizes, models and trial counts, then runs.
+walks you through language selection, vocabulary sizes, model configuration, and benchmark execution.
 
-## command line
+### command line
 
 ```bash
 # fetch vocabulary data
@@ -32,52 +40,64 @@ python -m vocab_story_bench run \
   --models-config configs/models.yaml \
   --trials 3
 
-# rebuild the dashboard from an existing run
+# visualize existing results
 python -m vocab_story_bench viz outputs/parallel_*/details.jsonl
 
 # retry rows that came back empty and merge them in
 python -m vocab_story_bench rerun-failed outputs/parallel_*/details.jsonl
 ```
 
-`run` also takes `--num-targets` (default 5), `--story-length` (default 150 words), `--parallel` (default 8) and `--output-dir`. `--languages all` runs everything.
-
-languages: `en es fr de it pt ru zh_cn ja ko ar hi`. word lists come from the [FrequencyWords](https://github.com/hermitdave/FrequencyWords) frequency lists and are downloaded on demand.
+`run` also takes `--num-targets` (default 5), `--story-length` (default 150), `--parallel` (default 8) and `--output-dir`. `--languages all` runs all 12: `en es fr de it pt ru zh_cn ja ko ar hi`. word lists come from [FrequencyWords](https://github.com/hermitdave/FrequencyWords).
 
 ## models
 
-`configs/models.yaml` is a list of openrouter model ids, each with an optional label and params:
+configure models in `configs/models.yaml`:
 
 ```yaml
 models:
+  # gpt-5 with reasoning levels
   - model: openai/gpt-5
     label: gpt5-low
     params:
       reasoning_effort: low
 
+  - model: openai/gpt-5
+    label: gpt5-high
+    params:
+      reasoning_effort: high
+
+  # claude 4
   - model: anthropic/claude-opus-4.1
     label: claude-4-opus
 
+  # grok
+  - model: x-ai/grok-4
+    label: grok-4
+
+  # open models
   - model: qwen/qwen3-8b:free
     label: qwen3-8b
 ```
 
-the checked-in config has gpt-5 at three reasoning levels, grok-4, claude sonnet 4 / opus 4.1, three qwen3 sizes and gpt-oss 20b / 120b. add any model from [openrouter.ai/models](https://openrouter.ai/models).
+all models accessed through openrouter's unified api. see [openrouter.ai/models](https://openrouter.ai/models) for available models.
 
 ## how it works
 
-1. the model receives a constrained vocabulary (e.g. the top 1000 words in a language) and the target words
-2. it writes a story as structured json: `{"words": ["the", "child", "found", "..."]}`
-3. validation checks every word against the vocabulary and checks the targets are present
-4. results are aggregated per model and per language
+1. models receive a constrained vocabulary (e.g., top 1000 words in a language) and some target words
+2. they generate stories using only those words
+3. output is structured json: `{"words": ["the", "child", "found", "..."]}`
+4. validation checks vocabulary compliance and target word inclusion
+5. results aggregated across languages and models
 
 each run writes `outputs/parallel_<timestamp>/` with `details.jsonl` (trial by trial), `summary.json` (aggregates) and `dashboard.html`.
 
 ### metrics
 
-- **compliance**: share of words inside the allowed vocabulary
-- **target inclusion**: share of required words present
-- **pass rate**: trials meeting every constraint
-- **time**: median response time
+- compliance: percentage of words within allowed vocabulary
+- target inclusion: ratio of required words present
+- pass rate: trials meeting all constraints
+- execution time: median response time
+- coverage: vocabulary utilization
 
 ## license
 
